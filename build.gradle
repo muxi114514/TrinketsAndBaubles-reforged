@@ -1,5 +1,5 @@
 plugins {
-    id 'net.minecraftforge.gradle' version '6.+'
+    id 'net.minecraftforge.gradle' version '6.0.54'
     id 'org.spongepowered.mixin' version '0.7-SNAPSHOT'
     id 'java'
     id 'idea'
@@ -58,6 +58,12 @@ minecraft {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    mavenCentral()
+    // Locally supplied compatibility mods still need module coordinates for fg.deobf.
+    flatDir {
+        dirs 'libs'
+        content { includeGroup 'local.compat' }
+    }
     // Curios / Caelus 官方 maven
     maven {
         name = 'Illusive Soulworks maven'
@@ -87,16 +93,25 @@ dependencies {
     runtimeOnly fg.deobf("top.theillusivec4.curios:curios-forge:${curios_version}")
 
     // ── 软联动（仅编译期；运行时由 ModList 判断是否加载，接缝类只在对应模组存在时才被类加载）──
-    // jar 取自目标整合包 supersecret1.20.1updateRL-1.72-Hotfix，与整合包版本精确匹配
-    compileOnly fg.deobf(files('libs/firstaid-1.20.1-1.1.jar'))
-    compileOnly fg.deobf(files('libs/enhancedvisuals-1.8.33.jar'))
-    compileOnly fg.deobf(files('libs/ColdSweat-2.4.1.jar'))
-    compileOnly fg.deobf(files('libs/ThirstWasTaken-1.20.1-1.4.0.jar'))
-    compileOnly fg.deobf(files('libs/talents-1.0.4d.jar'))
+    // Public releases are resolved from CurseMaven; modpack-specific builds come from libs/.
+    compileOnly fg.deobf('curse.maven:first-aid-276837:5531834')
+    compileOnly fg.deobf('curse.maven:enhancedvisuals-255389:8676471')
+    compileOnly fg.deobf('curse.maven:cold-sweat-506194:8170903')
+    compileOnly fg.deobf('curse.maven:thirst-was-taken-679270:6660408')
+    compileOnly fg.deobf("local.compat:talents:${talents_version}")
     // Simple Difficulty Reforge: a build with its API (com.kettle.simpledifficultyreforged.api), used by SimpleDifficultyBridge
-    compileOnly fg.deobf(files('libs/simple_difficulty.jar'))
+    compileOnly fg.deobf("local.compat:simple_difficulty:${simple_difficulty_version}")
     // Elenai Dodge 2 与 Talents 的闪避经 @Pseudo mixin 按类名挂钩；Simple Difficulty（效果）/ 恐怖生物 / 污秽之地 / 冰与火 / jlme
     // 只按注册名引用效果、伤害类型与附魔，无需编译依赖
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    workingDir = layout.buildDirectory.dir('test-run').get().asFile
+    doFirst { workingDir.mkdirs() }
 }
 
 // Workaround for SpongePowered/MixinGradle#38

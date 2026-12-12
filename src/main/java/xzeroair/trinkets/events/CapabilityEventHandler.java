@@ -1,5 +1,6 @@
 package xzeroair.trinkets.events;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -8,15 +9,12 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-
 import xzeroair.trinkets.capabilities.magic.MagicStats;
 import xzeroair.trinkets.capabilities.race.EntityProperties;
+import xzeroair.trinkets.network.NetworkHandler;
 import xzeroair.trinkets.network.PlayerDataSync;
+import xzeroair.trinkets.network.SyncRaceDataPacket;
 
-/**
- * 驱动实体能力的生命周期（Forge 事件总线）。
- * 对应 1.12 的 PlayerEventMC / EventHandler 中与 capability 相关的部分。
- */
 public class CapabilityEventHandler {
 
     @SubscribeEvent
@@ -52,7 +50,23 @@ public class CapabilityEventHandler {
         }
     }
 
-    /** 0.34.1: after a dimension change the client has a new player, so resend the race data and mana */
+    /**
+     * A tracking client has a fresh entity, even when the server's race has not changed.
+     */
+    @SubscribeEvent
+    public void onStartTracking(PlayerEvent.StartTracking event) {
+        if (!(event.getEntity() instanceof ServerPlayer observer) || !(event.getTarget() instanceof LivingEntity target)) {
+            return;
+        }
+        final EntityProperties properties = EntityProperties.get(target);
+        if (properties != null) {
+            NetworkHandler.sendTo(new SyncRaceDataPacket(target, properties.saveToNBT(new CompoundTag())), observer);
+        }
+    }
+
+    /**
+     * 0.34.1: after a dimension change the client has a new player, so resend the race data and mana
+     */
     @SubscribeEvent
     public void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
@@ -69,7 +83,9 @@ public class CapabilityEventHandler {
         }
     }
 
-    /** 0.34.1: refresh the player's size for their race and send their data on login */
+    /**
+     * 0.34.1: refresh the player's size for their race and send their data on login
+     */
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -81,7 +97,9 @@ public class CapabilityEventHandler {
         }
     }
 
-    /** 0.34.1: send the player's data again after respawning */
+    /**
+     * 0.34.1: send the player's data again after respawning
+     */
     @SubscribeEvent
     public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -89,13 +107,6 @@ public class CapabilityEventHandler {
         }
     }
 
-    /**
-     * 死亡/进入末地返回时，新玩家实体需继承旧实例的数据。
-     *
-     * 移植说明（1.20.1 关键坑）：旧玩家实体的 capability 在此刻已被 invalidate，
-     * 必须先 reviveCaps() 才读得到，读完再 invalidateCaps() 复原——1.12 无此要求，
-     * 直接读旧实例即可。漏掉 revive 会静默拿到空数据，表现为「死亡后种族/能力/魔力清零」。
-     */
     @SubscribeEvent
     public void onPlayerClone(PlayerEvent.Clone event) {
         final Player original = event.getOriginal();
